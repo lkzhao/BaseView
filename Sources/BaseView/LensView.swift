@@ -16,9 +16,10 @@ open class LensView: UIView {
     }
 
     /// Variant style index used by the private implementation.
+    /// No-op where the private property doesn't exist (the iOS 26.0 betas).
     open var style: Style = .regular {
         didSet {
-            lensView?.setValue(style.rawValue, forKey: ObfuscatedKeys.style)
+            setLensValueIfSupported(style.rawValue, forKey: ObfuscatedKeys.style)
         }
     }
 
@@ -33,7 +34,7 @@ open class LensView: UIView {
     /// Background color in the resting state.
     open var restingBackgroundColor: UIColor? = UIColor.label.withAlphaComponent(0.1) {
         didSet {
-            lensView?.setValue(restingBackgroundColor, forKey: ObfuscatedKeys.restingBackgroundColor)
+            setLensValueIfSupported(restingBackgroundColor, forKey: ObfuscatedKeys.restingBackgroundColor)
         }
     }
 
@@ -115,7 +116,7 @@ open class LensView: UIView {
             }
             implementation(lensView, animatedSelector, lifted, animated, alongsideBlockObject, completionBlockObject)
             if !warpsContentBelow {
-                (lensView.value(forKey: ObfuscatedKeys.belowGlassWarpBackdrop) as? UIView)?.isHidden = true
+                (lensValueIfSupported(forKey: ObfuscatedKeys.belowGlassWarpBackdrop) as? UIView)?.isHidden = true
             }
             return
         }
@@ -158,7 +159,7 @@ open class LensView: UIView {
     }
     
     private var _lensIsLifted: Bool {
-        (lensView?.value(forKey: ObfuscatedKeys.lifted) as? NSNumber)?.boolValue ?? false
+        (lensValueIfSupported(forKey: ObfuscatedKeys.lifted) as? NSNumber)?.boolValue ?? false
     }
     
     private var readyToLift: Bool {
@@ -185,8 +186,8 @@ open class LensView: UIView {
 
     private func applyConfiguredValues() {
         guard let lensView else { return }
-        lensView.setValue(style.rawValue, forKey: ObfuscatedKeys.style)
-        lensView.setValue(restingBackgroundColor, forKey: ObfuscatedKeys.restingBackgroundColor)
+        setLensValueIfSupported(style.rawValue, forKey: ObfuscatedKeys.style)
+        setLensValueIfSupported(restingBackgroundColor, forKey: ObfuscatedKeys.restingBackgroundColor)
         setLensValueIfSupported(liftedContentView, forKey: ObfuscatedKeys.liftedContentView)
         setLensValueIfSupported(warpsContentBelow, forKey: ObfuscatedKeys.warpsContentBelow)
         updateWobbleInteractionEnabled(wobbleOnMove)
@@ -198,6 +199,14 @@ open class LensView: UIView {
         let setter = NSSelectorFromString("set" + first.uppercased() + key.dropFirst() + ":")
         guard lensView.responds(to: setter) else { return }
         lensView.setValue(value, forKey: key)
+    }
+
+    /// KVC get, only when the private view has the getter (`key`, or `isKey` for a Bool); nil otherwise.
+    private func lensValueIfSupported(forKey key: String) -> Any? {
+        guard let lensView, let first = key.first else { return nil }
+        let getters = [key, "is" + first.uppercased() + key.dropFirst()]
+        guard getters.contains(where: { lensView.responds(to: NSSelectorFromString($0)) }) else { return nil }
+        return lensView.value(forKey: key)
     }
 
     private func updateWobbleInteractionEnabled(_ enabled: Bool) {
